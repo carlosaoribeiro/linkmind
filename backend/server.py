@@ -104,55 +104,82 @@ async def process_instagram_video(request: SummaryCreate):
         if existing:
             raise HTTPException(status_code=400, detail="This video has already been processed")
         
-        # MVP: Using mock data for video processing
-        # In production, integrate RapidAPI for actual video download
-        
         logger.info(f"Processing Instagram video: {request.instagram_url}")
         
-        # Step 1: Try to get actual video metadata from Instagram
-        # Since RapidAPI subscription is not active, use AI to generate realistic content
-        # based on the URL as a fallback
+        # STEP 1: Try to download actual video from Instagram using RapidAPI
+        video_url = None
+        video_title = None
+        thumbnail_url = None
         
-        # Extract video ID from URL for uniqueness
-        video_id = request.instagram_url.split('/')[-2] if '/' in request.instagram_url else "unknown"
-        
-        # Use AI to generate realistic video content based on the URL
-        content_gen_chat = LlmChat(
-            api_key=os.getenv("EMERGENT_LLM_KEY"),
-            session_id=str(uuid.uuid4()),
-            system_message="You are an AI that generates realistic Instagram video content based on video URLs."
-        ).with_model("openai", "gpt-4o-mini")
-        
-        content_prompt = f"""Based on this Instagram video URL, generate a realistic video scenario:
-URL: {request.instagram_url}
-Video ID: {video_id}
-
-Create a unique, realistic Instagram Reel scenario with:
-1. A catchy video title (5-10 words)
-2. A realistic transcription/script (100-150 words) of what someone might say in the video
-3. Include 3-5 website URLs, apps, or resources they would mention (make them realistic)
-
-The content should be different each time and match typical Instagram Reel content (educational, promotional, tutorial, lifestyle, etc.).
-
-Respond in JSON format:
-{{
-  "title": "...",
-  "transcription": "...(full script with URLs mentioned naturally)..."
-}}"""
-        
-        content_message = UserMessage(text=content_prompt)
-        content_response = await content_gen_chat.send_message(content_message)
-        
-        # Parse the generated content
-        import json
         try:
-            generated_content = json.loads(content_response)
-            video_title = generated_content.get("title", f"Instagram Video {video_id}")
-            transcription = generated_content.get("transcription", "Video content about various topics and resources.")
-        except:
-            # Ultimate fallback
-            video_title = f"Instagram Reel {video_id}"
-            transcription = f"This is an Instagram video (ID: {video_id}) featuring various content and resources. Check the original link for full details."
+            rapidapi_url = "https://instagram-downloader-download-instagram-videos-stories.p.rapidapi.com/index"
+            querystring = {"url": request.instagram_url}
+            headers = {
+                "x-rapidapi-key": os.getenv("RAPIDAPI_KEY"),
+                "x-rapidapi-host": os.getenv("RAPIDAPI_HOST")
+            }
+            
+            logger.info("Attempting to download video from Instagram via RapidAPI...")
+            ig_response = requests.get(rapidapi_url, headers=headers, params=querystring, timeout=30)
+            
+            if ig_response.status_code == 200:
+                ig_data = ig_response.json()
+                logger.info(f"RapidAPI response: {ig_data}")
+                
+                # Try to extract video URL and metadata
+                if isinstance(ig_data, dict):
+                    video_url = ig_data.get('video') or ig_data.get('url') or ig_data.get('download_url')
+                    video_title = ig_data.get('title') or ig_data.get('caption')
+                    thumbnail_url = ig_data.get('thumbnail') or ig_data.get('thumb')
+            else:
+                logger.warning(f"RapidAPI returned status {ig_response.status_code}: {ig_response.text}")
+                
+        except Exception as e:
+            logger.error(f"Failed to fetch from RapidAPI: {str(e)}")
+        
+        # STEP 2: If we got a video URL, download and transcribe it
+        transcription = None
+        
+        if video_url:
+            try:
+                logger.info(f"Downloading video from: {video_url}")
+                video_response = requests.get(video_url, timeout=60)
+                
+                if video_response.status_code == 200:
+                    # Save video to temp file
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_file:
+                        temp_file.write(video_response.content)
+                        temp_file_path = temp_file.name
+                    
+                    logger.info(f"Transcribing video with Whisper...")
+                    # Transcribe audio with Whisper
+                    try:
+                        with open(temp_file_path, "rb") as audio_file:
+                            transcription_result = await stt.transcribe(
+                                file=audio_file,
+                                model="whisper-1",
+                                response_format="text"
+                            )
+                        transcription = transcription_result.text if hasattr(transcription_result, 'text') else str(transcription_result)
+                        logger.info("Transcription completed successfully")
+                    finally:
+                        # Clean up temp file
+                        if os.path.exists(temp_file_path):
+                            os.unlink(temp_file_path)
+            except Exception as e:
+                logger.error(f"Failed to download/transcribe video: {str(e)}")
+        
+        # STEP 3: If we couldn't get real video, inform the user
+        if not transcription:
+            raise HTTPException(
+                status_code=503, 
+                detail="Cannot access Instagram video. The RapidAPI Instagram Downloader subscription is not active. Please subscribe at: https://rapidapi.com/premium-apis-premium-apis-default/api/instagram-downloader-download-instagram-videos-stories1 or provide an alternative way to access the video content."
+            )
+        
+        # Extract video ID for fallback title
+        video_id = request.instagram_url.split('/')[-2] if '/' in request.instagram_url else "unknown"
+        if not video_title:
+            video_title = f"Instagram Video {video_id}"
         
         # Step 2: Extract ALL URLs/links mentioned in the video using AI
         # This is more reliable than regex for catching all website mentions
