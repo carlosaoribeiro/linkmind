@@ -68,6 +68,177 @@ class InstagramDownloadRequest(BaseModel):
 async def root():
     return {"message": "LinkMind API"}
 
+async def process_video_file(video_path: str, original_filename: str, user_id: Optional[str] = None) -> Summary:
+    """Core video processing logic - works for both uploaded files and downloaded videos"""
+    
+    logger.info(f"Processing video file: {original_filename}")
+    
+    # Step 1: Transcribe audio with Whisper
+    try:
+        with open(video_path, "rb") as audio_file:
+            transcription_result = await stt.transcribe(
+                file=audio_file,
+                model="whisper-1",
+                response_format="text"
+            )
+        transcription = transcription_result.text if hasattr(transcription_result, 'text') else str(transcription_result)
+        logger.info("Transcription completed successfully")
+    except Exception as e:
+        logger.error(f"Transcription failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to transcribe video: {str(e)}")
+    
+    # Step 2: Extract ALL URLs/links mentioned using AI
+    links_chat = LlmChat(
+        api_key=os.getenv("EMERGENT_LLM_KEY"),
+        session_id=str(uuid.uuid4()),
+        system_message="You are an expert at extracting website URLs and links from text."
+    ).with_model("openai", "gpt-4o-mini")
+    
+    links_prompt = f"""Extract ALL website URLs, domains, and web links mentioned in this transcription.
+Include:
+- Direct URLs (speaky.com, english-online.com)
+- Social media handles mentioned as websites (instagram.com/username)
+- App names that have websites
+- Any web addresses mentioned verbally
+
+List EVERY single web link or domain mentioned.
+
+Transcription: {transcription}
+
+Respond with a JSON array of strings (just the domains/URLs, no http/https):
+["domain1.com", "domain2.com", "domain3.com/path"]"""
+    
+    links_message = UserMessage(text=links_prompt)
+    links_response = await links_chat.send_message(links_message)
+    
+    # Parse links
+    import json
+    try:
+        links_mentioned = json.loads(links_response)
+        if not isinstance(links_mentioned, list):
+            links_mentioned = []
+    except:
+        links_mentioned = []
+    
+    # Step 3: Analyze content with GPT
+    chat = LlmChat(
+        api_key=os.getenv("EMERGENT_LLM_KEY"),
+        session_id=str(uuid.uuid4()),
+        system_message="You are an AI that analyzes video transcriptions and extracts key information."
+    ).with_model("openai", "gpt-4o-mini")
+    
+    analysis_prompt = f"""Analyze this video transcription and extract:
+1. A descriptive title for the video (5-10 words)
+2. Main topic (concise, 3-5 words)
+3. Sources/tools/apps mentioned (list up to 5 names only, not URLs)
+4. Purpose/why someone would save this (one sentence in English)
+5. Detect the language of the content (English, Spanish, Portuguese, etc.)
+
+Transcription: {transcription}
+
+Respond in JSON format:
+{{
+  "title": "...",
+  "topic": "...",
+  "sources": ["...", "..."],
+  "purpose": "...",
+  "language": "..."
+}}"""
+    
+    user_message = UserMessage(text=analysis_prompt)
+    analysis_response = await chat.send_message(user_message)
+    
+    # Parse analysis
+    try:
+        analysis = json.loads(analysis_response)
+    except:
+        analysis = {
+            "title": original_filename,
+            "topic": "Video Content",
+            "sources": [],
+            "purpose": "Educational or informational content",
+            "language": "English"
+        }
+    
+    # Step 4: Translate to Portuguese if English
+    purpose_pt = None
+    detected_language = analysis.get("language", "English")
+    if detected_language.lower() == "english":
+        translate_chat = LlmChat(
+            api_key=os.getenv("EMERGENT_LLM_KEY"),
+            session_id=str(uuid.uuid4()),
+            system_message="You are a professional translator."
+        ).with_model("openai", "gpt-4o-mini")
+        
+        translate_prompt = f"""Translate this text to Brazilian Portuguese:
+"{analysis.get('purpose', '')}"
+
+Respond with ONLY the translated text, no explanation."""
+        
+        translate_message = UserMessage(text=translate_prompt)
+        purpose_pt = await translate_chat.send_message(translate_message)
+    
+    # Create summary object
+    summary_obj = Summary(
+        user_id=user_id,
+        title=analysis.get("title", original_filename),
+        topic=analysis.get("topic", "Video Content"),
+        date_saved=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        sources=analysis.get("sources", []),
+        links_mentioned=links_mentioned,
+        purpose=analysis.get("purpose", "Educational content"),
+        purpose_pt=purpose_pt,
+        link_original="",  # Will be set by calling function
+        transcription=transcription,
+        thumbnail=None,
+        video_language=detected_language
+    )
+    
+    return summary_obj
+
+@api_router.post("/upload", response_model=Summary)
+async def upload_video(
+    file: UploadFile = File(...),
+    user_id: Optional[str] = None
+):
+    """Mode 1: Process uploaded video file"""
+    try:
+        # Validate file type
+        if not file.content_type or not file.content_type.startswith('video/'):
+            raise HTTPException(status_code=400, detail="Only video files are allowed")
+        
+        logger.info(f"Received video upload: {file.filename}")
+        
+        # Save uploaded file to temp location
+        temp_file_path = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as temp_file:
+                shutil.copyfileobj(file.file, temp_file)
+                temp_file_path = temp_file.name
+            
+            logger.info(f"File saved to: {temp_file_path}")
+            
+            # Process the video
+            summary_obj = await process_video_file(temp_file_path, file.filename, user_id)
+            summary_obj.link_original = f"uploaded:{file.filename}"
+            
+            # Save to database
+            doc = summary_obj.model_dump()
+            await db.summaries.insert_one(doc)
+            
+            return summary_obj
+            
+        finally:
+            # Clean up temp file
+            if temp_file_path and os.path.exists(temp_file_path):
+                os.unlink(temp_file_path)
+                
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error processing uploaded video: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @api_router.post("/download")
 async def download_instagram_video(request: InstagramDownloadRequest):
     """Download Instagram video using RapidAPI"""
