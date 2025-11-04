@@ -46,14 +46,96 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
     }
   };
 
-  const handleProcess = async () => {
-    if (!url.trim()) {
-      toast.error('Please enter an Instagram URL');
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Validate file type
+      if (!file.type.startsWith('video/')) {
+        toast.error('Please select a video file');
+        return;
+      }
+      setSelectedFile(file);
+      toast.success(`Selected: ${file.name}`);
+    }
+  };
+
+  const handleFileDrop = (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      if (!file.type.startsWith('video/')) {
+        toast.error('Please drop a video file');
+        return;
+      }
+      setSelectedFile(file);
+      toast.success(`Selected: ${file.name}`);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      toast.error('Please select a video file');
       return;
     }
 
-    if (!url.includes('instagram.com')) {
-      toast.error('Please enter a valid Instagram URL');
+    setLoading(true);
+    setUploadProgress(10);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      if (user?.uid) {
+        formData.append('user_id', user.uid);
+      }
+
+      setUploadProgress(30);
+      toast.info('Uploading video...');
+
+      const response = await api.post('/upload', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        onUploadProgress: (progressEvent) => {
+          const progress = Math.round(
+            (progressEvent.loaded * 70) / progressEvent.total + 30
+          );
+          setUploadProgress(progress);
+        },
+      });
+
+      setUploadProgress(100);
+      const newSummary = response.data;
+
+      if (isGuest) {
+        const updated = [newSummary, ...summaries];
+        localStorage.setItem('linkmind_summaries', JSON.stringify(updated));
+        setSummaries(updated);
+      } else {
+        await loadSummaries();
+      }
+
+      setSelectedFile(null);
+      setUploadProgress(0);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      toast.success('Video processed successfully!');
+    } catch (error) {
+      console.error('Error uploading video:', error);
+      toast.error(error.response?.data?.detail || 'Failed to process video');
+      setUploadProgress(0);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleProcess = async () => {
+    if (!url.trim()) {
+      toast.error('Please enter a video URL');
       return;
     }
 
@@ -67,12 +149,10 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
       const newSummary = response.data;
 
       if (isGuest) {
-        // Save to local storage
         const updated = [newSummary, ...summaries];
         localStorage.setItem('linkmind_summaries', JSON.stringify(updated));
         setSummaries(updated);
       } else {
-        // Reload from API
         await loadSummaries();
       }
 
@@ -80,7 +160,17 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
       toast.success('Video processed successfully!');
     } catch (error) {
       console.error('Error processing video:', error);
-      toast.error(error.response?.data?.detail || 'Failed to process video');
+      const errorMsg = error.response?.data?.detail || 'Failed to process video';
+      
+      // If URL streaming fails, suggest upload mode
+      if (errorMsg.includes('cannot be read directly')) {
+        toast.error(errorMsg + ' Try uploading the file instead.', {
+          duration: 5000,
+        });
+        setProcessingMode('upload');
+      } else {
+        toast.error(errorMsg);
+      }
     } finally {
       setLoading(false);
     }
