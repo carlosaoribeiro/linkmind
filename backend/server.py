@@ -120,7 +120,44 @@ async def process_instagram_video(request: SummaryCreate):
         and Babbel at babbel.com to provide the best learning experience. Join our community at instagram.com/english_online_lola 
         and start your English learning journey today!"""
         
-        # Step 2: Analyze with GPT
+        # Step 2: Extract ALL URLs/links mentioned in the video using AI
+        # This is more reliable than regex for catching all website mentions
+        links_chat = LlmChat(
+            api_key=os.getenv("EMERGENT_LLM_KEY"),
+            session_id=str(uuid.uuid4()),
+            system_message="You are an expert at extracting website URLs and links from text."
+        ).with_model("openai", "gpt-4o-mini")
+        
+        links_prompt = f"""Extract ALL website URLs, domains, and web links mentioned in this transcription.
+Include:
+- Direct URLs (speaky.com, english-online.com)
+- Social media handles mentioned as websites (instagram.com/username)
+- App names that have websites (if "Lola Speak app" is mentioned, include lolaspeak.com or lolaspeak.app)
+- Any web addresses mentioned verbally
+
+List EVERY single web link or domain mentioned. Do not miss any.
+
+Transcription: {transcription}
+
+Respond with a JSON array of strings (just the domains/URLs, no http/https):
+["domain1.com", "domain2.com", "domain3.com/path"]"""
+        
+        links_message = UserMessage(text=links_prompt)
+        links_response = await links_chat.send_message(links_message)
+        
+        # Parse links response
+        import json
+        try:
+            links_mentioned = json.loads(links_response)
+            if not isinstance(links_mentioned, list):
+                links_mentioned = []
+        except:
+            # Fallback to regex if JSON parsing fails
+            import re
+            url_pattern = r'(?:https?://)?(?:www\.)?([a-zA-Z0-9-]+\.(?:com|org|net|edu|app|io|co)[/\w\-\.]*)'
+            links_mentioned = list(set(re.findall(url_pattern, transcription)))
+        
+        # Step 3: Analyze with GPT
         chat = LlmChat(
             api_key=os.getenv("EMERGENT_LLM_KEY"),
             session_id=str(uuid.uuid4()),
@@ -129,7 +166,7 @@ async def process_instagram_video(request: SummaryCreate):
         
         analysis_prompt = f"""Analyze this video transcription and extract:
 1. Main topic (concise, 3-5 words)
-2. Sources/tools/apps mentioned (list up to 5)
+2. Sources/tools/apps mentioned (list up to 5 names only, not URLs)
 3. Purpose/why someone would save this (one sentence in English)
 4. Detect the language of the content (English, Spanish, Portuguese, etc.)
 
