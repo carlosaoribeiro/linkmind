@@ -34,6 +34,12 @@ function App() {
       await signInWithGoogle();
     } catch (error) {
       console.error('Sign in failed:', error);
+      // Check if it's a popup blocked error
+      if (error.code === 'auth/popup-blocked' || error.code === 'auth/cancelled-popup-request') {
+        alert('Please allow popups for this site to sign in with Google');
+      } else {
+        alert('Sign in failed. Please try again or use Guest mode.');
+      }
     }
   };
 
