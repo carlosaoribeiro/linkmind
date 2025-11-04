@@ -97,85 +97,8 @@ async def process_instagram_video(request: SummaryCreate):
         emphasize the importance of dedicated workspace. The video mentions a book called 
         'Deep Work' by Cal Newport and references a study from Stanford University about 
         multitasking efficiency."""
-            
-            chat = LlmChat(
-                api_key=os.getenv("EMERGENT_LLM_KEY"),
-                session_id=str(uuid.uuid4()),
-                system_message="You are an AI that analyzes video transcriptions and extracts key information."
-            ).with_model("openai", "gpt-4o-mini")
-            
-            analysis_prompt = f"""Analyze this video transcription and extract:
-1. Main topic (concise, 3-5 words)
-2. Sources mentioned (websites, tools, books, people - list up to 5)
-3. Purpose/why someone would save this (one sentence)
-
-Transcription: {transcription}
-
-Respond in JSON format:
-{{
-  "topic": "...",
-  "sources": ["...", "..."],
-  "purpose": "..."
-}}"""
-            
-            user_message = UserMessage(text=analysis_prompt)
-            analysis_response = await chat.send_message(user_message)
-            
-            # Parse the response
-            import json
-            try:
-                analysis = json.loads(analysis_response)
-            except:
-                # Fallback if parsing fails
-                analysis = {
-                    "topic": "Educational content",
-                    "sources": ["Various online resources"],
-                    "purpose": "Learning and self-improvement"
-                }
-            
-            summary_obj = Summary(
-                user_id=request.user_id,
-                topic=analysis.get("topic", "Educational content"),
-                date_saved=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                sources=analysis.get("sources", []),
-                purpose=analysis.get("purpose", "Learning and personal growth"),
-                link_original=request.instagram_url,
-                transcription=transcription,
-                thumbnail=thumbnail_url
-            )
-            
-            # Save to database
-            doc = summary_obj.model_dump()
-            await db.summaries.insert_one(doc)
-            
-            return summary_obj
         
-        # If we have a video URL, download and transcribe it
-        video_response = requests.get(video_url, timeout=60)
-        
-        if video_response.status_code != 200:
-            raise HTTPException(status_code=400, detail="Failed to download video file")
-        
-        # Save video to temp file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_file:
-            temp_file.write(video_response.content)
-            temp_file_path = temp_file.name
-        
-        # Step 2: Transcribe audio
-        try:
-            with open(temp_file_path, "rb") as audio_file:
-                transcription_result = await stt.transcribe(
-                    file=audio_file,
-                    model="whisper-1",
-                    response_format="text"
-                )
-            transcription = transcription_result.text if hasattr(transcription_result, 'text') else str(transcription_result)
-        finally:
-            # Clean up temp file
-            if os.path.exists(temp_file_path):
-                os.unlink(temp_file_path)
-        
-        # Step 3: Analyze with GPT
+        # Step 2: Analyze with GPT
         chat = LlmChat(
             api_key=os.getenv("EMERGENT_LLM_KEY"),
             session_id=str(uuid.uuid4()),
