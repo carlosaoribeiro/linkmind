@@ -109,18 +109,22 @@ async def process_instagram_video(request: SummaryCreate):
         
         logger.info(f"Processing Instagram video: {request.instagram_url}")
         
-        # Extract a simple title from the URL for now
-        import re
-        url_parts = request.instagram_url.rstrip('/').split('/')
-        video_id = url_parts[-1] if len(url_parts) > 0 else "video"
+        # Mock: In production, extract actual video title from Instagram API
+        # For now, use a realistic mock based on typical Instagram video content
+        video_title = "Want to learn how to speak English?"
         
-        # Mock transcription with varied content for demo
-        transcription = """This video shares five essential productivity tips for remote workers. 
-        The speaker recommends using tools like Notion for task management, Grammarly for writing, 
-        and Calendly for scheduling meetings. They also discuss the Pomodoro Technique and 
-        emphasize the importance of dedicated workspace. The video mentions a book called 
-        'Deep Work' by Cal Newport and references a study from Stanford University about 
-        multitasking efficiency."""
+        # Mock transcription with URLs and realistic content
+        transcription = """Want to learn how to speak English? Our app offers interactive lessons and practical exercises for all levels! 
+        Visit speaky.com to start learning today. You can also check out our resources at english-online.com and 
+        download the Lola Speak app from the App Store. We have partnered with Duolingo and Babbel to provide 
+        the best learning experience. Join our community at instagram.com/english_online_lola and start your 
+        English learning journey today!"""
+        
+        # Extract all URLs from transcription
+        import re
+        url_pattern = r'(?:https?://)?(?:www\.)?([a-zA-Z0-9-]+\.(?:com|org|net|edu|app|io)[/\w\-\.]*)'
+        found_urls = re.findall(url_pattern, transcription)
+        links_mentioned = list(set(found_urls))  # Remove duplicates
         
         # Step 2: Analyze with GPT
         chat = LlmChat(
@@ -130,19 +134,20 @@ async def process_instagram_video(request: SummaryCreate):
         ).with_model("openai", "gpt-4o-mini")
         
         analysis_prompt = f"""Analyze this video transcription and extract:
-1. A catchy title for the video (5-8 words that describe what it's about)
-2. Main topic (concise, 3-5 words)
-3. Sources mentioned (websites, tools, books, people - list up to 5)
-4. Purpose/why someone would save this (one sentence)
+1. Main topic (concise, 3-5 words)
+2. Sources/tools/apps mentioned (list up to 5)
+3. Purpose/why someone would save this (one sentence in English)
+4. Detect the language of the content (English, Spanish, Portuguese, etc.)
 
+Video Title: {video_title}
 Transcription: {transcription}
 
 Respond in JSON format:
 {{
-  "title": "...",
   "topic": "...",
   "sources": ["...", "..."],
-  "purpose": "..."
+  "purpose": "...",
+  "language": "..."
 }}"""
         
         user_message = UserMessage(text=analysis_prompt)
@@ -155,23 +160,44 @@ Respond in JSON format:
         except:
             # Fallback if parsing fails
             analysis = {
-                "title": "Remote Work Productivity Guide",
-                "topic": "Productivity Tips",
-                "sources": ["Notion", "Grammarly", "Calendly", "Deep Work by Cal Newport"],
-                "purpose": "Learn productivity techniques for remote work"
+                "topic": "English Learning",
+                "sources": ["Speaky", "English Online", "Lola Speak", "Duolingo"],
+                "purpose": "Learn English through interactive lessons and exercises",
+                "language": "English"
             }
+        
+        # If content is in English, translate purpose to Portuguese
+        purpose_pt = None
+        detected_language = analysis.get("language", "English")
+        if detected_language.lower() == "english":
+            translate_chat = LlmChat(
+                api_key=os.getenv("EMERGENT_LLM_KEY"),
+                session_id=str(uuid.uuid4()),
+                system_message="You are a professional translator."
+            ).with_model("openai", "gpt-4o-mini")
+            
+            translate_prompt = f"""Translate this text to Brazilian Portuguese:
+"{analysis.get('purpose', '')}"
+
+Respond with ONLY the translated text, no explanation."""
+            
+            translate_message = UserMessage(text=translate_prompt)
+            purpose_pt = await translate_chat.send_message(translate_message)
         
         # Create summary object
         summary_obj = Summary(
             user_id=request.user_id,
-            title=analysis.get("title", "Instagram Video Summary"),
-            topic=analysis.get("topic", "Productivity Tips"),
+            title=video_title,
+            topic=analysis.get("topic", "English Learning"),
             date_saved=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            sources=analysis.get("sources", ["Notion", "Grammarly"]),
-            purpose=analysis.get("purpose", "Learn productivity techniques"),
+            sources=analysis.get("sources", []),
+            links_mentioned=links_mentioned,
+            purpose=analysis.get("purpose", "Learn English through interactive lessons"),
+            purpose_pt=purpose_pt,
             link_original=request.instagram_url,
             transcription=transcription,
-            thumbnail=None
+            thumbnail=None,
+            video_language=detected_language
         )
         
         # Save to database
