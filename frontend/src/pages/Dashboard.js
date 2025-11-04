@@ -287,43 +287,129 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8 max-w-4xl">
-        {/* Input Section */}
+        {/* Input Section with Tabs */}
         <div className="mb-8">
           <Card className="border-gray-200 shadow-sm">
             <CardContent className="p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">
-                Process Instagram Video
-              </h2>
-              <div className="flex gap-3">
-                <div className="flex-1 relative">
-                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                  <Input
-                    data-testid="url-input"
-                    type="text"
-                    placeholder="Paste Instagram link here..."
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleProcess()}
-                    disabled={loading}
-                    className="pl-10 py-6 rounded-xl border-gray-300 focus:ring-gray-900 focus:border-gray-900"
-                  />
-                </div>
-                <Button
-                  data-testid="process-btn"
-                  onClick={handleProcess}
-                  disabled={loading || !url.trim()}
-                  className="bg-gray-900 hover:bg-gray-800 text-white px-8 py-6 rounded-xl font-medium"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    'Process'
+              <Tabs value={processingMode} onValueChange={setProcessingMode}>
+                <TabsList className="grid w-full grid-cols-2 mb-4">
+                  <TabsTrigger value="upload" data-testid="upload-tab">
+                    <Upload className="w-4 h-4 mr-2" />
+                    Upload File
+                  </TabsTrigger>
+                  <TabsTrigger value="url" data-testid="url-tab">
+                    <Link2 className="w-4 h-4 mr-2" />
+                    From URL
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="upload" className="space-y-4">
+                  <div
+                    className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-gray-400 transition-colors"
+                    onDrop={handleFileDrop}
+                    onDragOver={handleDragOver}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="video/*"
+                      onChange={handleFileSelect}
+                      className="hidden"
+                    />
+                    <FileVideo className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+                    {selectedFile ? (
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">
+                          {selectedFile.name}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="text-sm text-gray-600">
+                          Drop your video here or click to browse
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Supports MP4, MOV, AVI and other video formats
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {uploadProgress > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>Processing...</span>
+                        <span>{uploadProgress}%</span>
+                      </div>
+                      <div className="w-full bg-gray-200 rounded-full h-2">
+                        <div
+                          className="bg-gray-900 h-2 rounded-full transition-all"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                    </div>
                   )}
-                </Button>
-              </div>
+
+                  <Button
+                    onClick={handleUpload}
+                    disabled={loading || !selectedFile}
+                    className="w-full bg-gray-900 hover:bg-gray-800 text-white py-6 rounded-xl font-medium"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Processing Video...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 mr-2" />
+                        Process Video
+                      </>
+                    )}
+                  </Button>
+                </TabsContent>
+
+                <TabsContent value="url" className="space-y-4">
+                  <div className="text-sm text-gray-600 bg-gray-50 p-3 rounded-lg mb-4">
+                    ℹ️ Note: URL processing may not work for all videos due to platform restrictions. 
+                    If it fails, please use the Upload File option.
+                  </div>
+                  <div className="flex gap-3">
+                    <div className="flex-1 relative">
+                      <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                      <Input
+                        data-testid="url-input"
+                        type="text"
+                        placeholder="Paste video URL (Instagram, YouTube, etc.)"
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleProcess()}
+                        disabled={loading}
+                        className="pl-10 py-6 rounded-xl border-gray-300 focus:ring-gray-900 focus:border-gray-900"
+                      />
+                    </div>
+                    <Button
+                      data-testid="process-btn"
+                      onClick={handleProcess}
+                      disabled={loading || !url.trim()}
+                      className="bg-gray-900 hover:bg-gray-800 text-white px-8 py-6 rounded-xl font-medium"
+                    >
+                      {loading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Processing...
+                        </>
+                      ) : (
+                        'Process'
+                      )}
+                    </Button>
+                  </div>
+                </TabsContent>
+              </Tabs>
             </CardContent>
           </Card>
         </div>
