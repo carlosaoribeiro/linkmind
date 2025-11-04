@@ -368,9 +368,14 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
                                 </Button>
                               </div>
                             </div>
-                            <p className="text-sm text-gray-600 mb-3">
+                            <p className="text-sm text-gray-600 mb-2">
                               {summary.purpose}
                             </p>
+                            {summary.purpose_pt && (
+                              <p className="text-sm text-gray-500 italic mb-3">
+                                🇧🇷 {summary.purpose_pt}
+                              </p>
+                            )}
                             <div className="flex flex-wrap gap-2 mb-3">
                               {summary.sources.map((source, idx) => (
                                 <span
@@ -381,6 +386,26 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
                                 </span>
                               ))}
                             </div>
+                            {summary.links_mentioned && summary.links_mentioned.length > 0 && (
+                              <div className="mb-3">
+                                <p className="text-xs text-gray-500 font-medium mb-1">
+                                  🔗 Links mentioned:
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {summary.links_mentioned.map((link, idx) => (
+                                    <a
+                                      key={idx}
+                                      href={`https://${link}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-xs text-blue-600 hover:underline"
+                                    >
+                                      {link}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             <div className="flex items-center gap-4 text-xs text-gray-500">
                               <span>Saved: {summary.date_saved}</span>
                               <a
