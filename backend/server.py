@@ -192,6 +192,33 @@ async def get_summaries(user_id: Optional[str] = None):
         logger.error(f"Error fetching summaries: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@api_router.put("/summaries/{summary_id}", response_model=Summary)
+async def update_summary(summary_id: str, update: SummaryUpdate):
+    """Update a summary by ID"""
+    try:
+        # Get existing summary
+        existing = await db.summaries.find_one({"id": summary_id}, {"_id": 0})
+        if not existing:
+            raise HTTPException(status_code=404, detail="Summary not found")
+        
+        # Update only provided fields
+        update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+        
+        if update_data:
+            await db.summaries.update_one(
+                {"id": summary_id},
+                {"$set": update_data}
+            )
+        
+        # Return updated summary
+        updated = await db.summaries.find_one({"id": summary_id}, {"_id": 0})
+        return Summary(**updated)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating summary: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @api_router.delete("/summaries/{summary_id}")
 async def delete_summary(summary_id: str):
     """Delete a summary by ID"""
