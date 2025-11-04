@@ -353,16 +353,16 @@ async def process_instagram_video(request: SummaryCreate):
             except Exception as e:
                 logger.error(f"Failed to download/transcribe video: {str(e)}")
         
-        # STEP 3: If we couldn't get real video, inform the user
-        if not transcription:
+        # STEP 3: If we couldn't download video, inform user with clear message
+        if not video_url or not transcription:
             raise HTTPException(
                 status_code=503, 
-                detail="Cannot access Instagram video. The RapidAPI Instagram Downloader subscription is not active. Please subscribe at: https://rapidapi.com/premium-apis-premium-apis-default/api/instagram-downloader-download-instagram-videos-stories1 or provide an alternative way to access the video content."
+                detail="This video cannot be read directly. Please use the file upload option instead."
             )
         
-        # Extract video ID for fallback title
-        video_id = request.instagram_url.split('/')[-2] if '/' in request.instagram_url else "unknown"
+        # If we have video, use the shared processing function
         if not video_title:
+            video_id = request.instagram_url.split('/')[-2] if '/' in request.instagram_url else "unknown"
             video_title = f"Instagram Video {video_id}"
         
         # Step 2: Extract ALL URLs/links mentioned in the video using AI
