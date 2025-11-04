@@ -41,10 +41,13 @@ class Summary(BaseModel):
     topic: str
     date_saved: str
     sources: List[str] = []
+    links_mentioned: List[str] = []
     purpose: str
+    purpose_pt: Optional[str] = None
     link_original: str
     transcription: str = ""
     thumbnail: Optional[str] = None
+    video_language: Optional[str] = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class SummaryCreate(BaseModel):
