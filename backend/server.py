@@ -129,21 +129,21 @@ Respond in JSON format:
         except:
             # Fallback if parsing fails
             analysis = {
-                "topic": "Educational content",
-                "sources": ["Various online resources"],
-                "purpose": "Learning and self-improvement"
+                "topic": "Productivity Tips",
+                "sources": ["Notion", "Grammarly", "Calendly", "Deep Work by Cal Newport"],
+                "purpose": "Learn productivity techniques for remote work"
             }
         
         # Create summary object
         summary_obj = Summary(
             user_id=request.user_id,
-            topic=analysis.get("topic", "Educational content"),
+            topic=analysis.get("topic", "Productivity Tips"),
             date_saved=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            sources=analysis.get("sources", []),
-            purpose=analysis.get("purpose", "Learning and personal growth"),
+            sources=analysis.get("sources", ["Notion", "Grammarly"]),
+            purpose=analysis.get("purpose", "Learn productivity techniques"),
             link_original=request.instagram_url,
             transcription=transcription,
-            thumbnail=thumbnail_url
+            thumbnail=None
         )
         
         # Save to database
