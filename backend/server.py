@@ -106,36 +106,48 @@ async def process_instagram_video(request: SummaryCreate):
         
         logger.info(f"Processing Instagram video: {request.instagram_url}")
         
-        # STEP 1: Try to download actual video from Instagram using RapidAPI
+        # STEP 1: Download actual video from Instagram using RapidAPI
         video_url = None
         video_title = None
         thumbnail_url = None
         
         try:
-            rapidapi_url = "https://instagram-downloader-download-instagram-videos-stories.p.rapidapi.com/index"
+            rapidapi_url = os.getenv("RAPIDAPI_BASE_URL")
             querystring = {"url": request.instagram_url}
             headers = {
                 "x-rapidapi-key": os.getenv("RAPIDAPI_KEY"),
                 "x-rapidapi-host": os.getenv("RAPIDAPI_HOST")
             }
             
-            logger.info("Attempting to download video from Instagram via RapidAPI...")
+            logger.info(f"Downloading video from Instagram: {request.instagram_url}")
             ig_response = requests.get(rapidapi_url, headers=headers, params=querystring, timeout=30)
             
             if ig_response.status_code == 200:
                 ig_data = ig_response.json()
-                logger.info(f"RapidAPI response: {ig_data}")
+                logger.info(f"RapidAPI response received")
                 
-                # Try to extract video URL and metadata
+                # Extract video URL and metadata from response
                 if isinstance(ig_data, dict):
-                    video_url = ig_data.get('video') or ig_data.get('url') or ig_data.get('download_url')
-                    video_title = ig_data.get('title') or ig_data.get('caption')
-                    thumbnail_url = ig_data.get('thumbnail') or ig_data.get('thumb')
+                    # Try different possible field names
+                    video_url = (ig_data.get('video_url') or 
+                                ig_data.get('video') or 
+                                ig_data.get('download_url') or
+                                ig_data.get('url'))
+                    
+                    video_title = (ig_data.get('title') or 
+                                  ig_data.get('caption') or
+                                  ig_data.get('description'))
+                    
+                    thumbnail_url = (ig_data.get('thumbnail') or 
+                                    ig_data.get('thumb') or
+                                    ig_data.get('cover'))
+                    
+                    logger.info(f"Extracted - Video URL: {bool(video_url)}, Title: {bool(video_title)}")
             else:
-                logger.warning(f"RapidAPI returned status {ig_response.status_code}: {ig_response.text}")
+                logger.error(f"RapidAPI error {ig_response.status_code}: {ig_response.text}")
                 
         except Exception as e:
-            logger.error(f"Failed to fetch from RapidAPI: {str(e)}")
+            logger.error(f"RapidAPI request failed: {str(e)}")
         
         # STEP 2: If we got a video URL, download and transcribe it
         transcription = None
