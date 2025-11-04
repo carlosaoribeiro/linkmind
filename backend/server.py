@@ -92,10 +92,24 @@ async def download_instagram_video(request: InstagramDownloadRequest):
 async def process_instagram_video(request: SummaryCreate):
     """Full pipeline: download -> transcribe -> summarize"""
     try:
+        # Check if URL already processed by this user
+        existing = await db.summaries.find_one({
+            "link_original": request.instagram_url,
+            "user_id": request.user_id
+        })
+        
+        if existing:
+            raise HTTPException(status_code=400, detail="This video has already been processed")
+        
         # MVP: Using mock data for video processing
         # In production, integrate RapidAPI for actual video download
         
         logger.info(f"Processing Instagram video: {request.instagram_url}")
+        
+        # Extract a simple title from the URL for now
+        import re
+        url_parts = request.instagram_url.rstrip('/').split('/')
+        video_id = url_parts[-1] if len(url_parts) > 0 else "video"
         
         # Mock transcription with varied content for demo
         transcription = """This video shares five essential productivity tips for remote workers. 
@@ -113,14 +127,16 @@ async def process_instagram_video(request: SummaryCreate):
         ).with_model("openai", "gpt-4o-mini")
         
         analysis_prompt = f"""Analyze this video transcription and extract:
-1. Main topic (concise, 3-5 words)
-2. Sources mentioned (websites, tools, books, people - list up to 5)
-3. Purpose/why someone would save this (one sentence)
+1. A catchy title for the video (5-8 words that describe what it's about)
+2. Main topic (concise, 3-5 words)
+3. Sources mentioned (websites, tools, books, people - list up to 5)
+4. Purpose/why someone would save this (one sentence)
 
 Transcription: {transcription}
 
 Respond in JSON format:
 {{
+  "title": "...",
   "topic": "...",
   "sources": ["...", "..."],
   "purpose": "..."
@@ -136,6 +152,7 @@ Respond in JSON format:
         except:
             # Fallback if parsing fails
             analysis = {
+                "title": "Remote Work Productivity Guide",
                 "topic": "Productivity Tips",
                 "sources": ["Notion", "Grammarly", "Calendly", "Deep Work by Cal Newport"],
                 "purpose": "Learn productivity techniques for remote work"
@@ -144,6 +161,7 @@ Respond in JSON format:
         # Create summary object
         summary_obj = Summary(
             user_id=request.user_id,
+            title=analysis.get("title", "Instagram Video Summary"),
             topic=analysis.get("topic", "Productivity Tips"),
             date_saved=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             sources=analysis.get("sources", ["Notion", "Grammarly"]),
