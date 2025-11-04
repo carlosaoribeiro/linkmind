@@ -116,15 +116,9 @@ async def process_instagram_video(request: SummaryCreate):
         # Mock transcription with URLs and realistic content
         transcription = """Want to learn how to speak English? Our app offers interactive lessons and practical exercises for all levels! 
         Visit speaky.com to start learning today. You can also check out our resources at english-online.com and 
-        download the Lola Speak app from the App Store. We have partnered with Duolingo and Babbel to provide 
-        the best learning experience. Join our community at instagram.com/english_online_lola and start your 
-        English learning journey today!"""
-        
-        # Extract all URLs from transcription
-        import re
-        url_pattern = r'(?:https?://)?(?:www\.)?([a-zA-Z0-9-]+\.(?:com|org|net|edu|app|io)[/\w\-\.]*)'
-        found_urls = re.findall(url_pattern, transcription)
-        links_mentioned = list(set(found_urls))  # Remove duplicates
+        download the Lola Speak app from the App Store or get it at lolaspeak.app. We have partnered with Duolingo at duolingo.com
+        and Babbel at babbel.com to provide the best learning experience. Join our community at instagram.com/english_online_lola 
+        and start your English learning journey today!"""
         
         # Step 2: Analyze with GPT
         chat = LlmChat(
