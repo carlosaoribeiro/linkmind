@@ -98,6 +98,50 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
     }
   };
 
+  const startEdit = (summary) => {
+    setEditingId(summary.id);
+    setEditForm({
+      title: summary.title,
+      topic: summary.topic,
+      purpose: summary.purpose,
+      sources: summary.sources.join(', '),
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditForm({});
+  };
+
+  const saveEdit = async (summaryId) => {
+    try {
+      const updateData = {
+        title: editForm.title,
+        topic: editForm.topic,
+        purpose: editForm.purpose,
+        sources: editForm.sources.split(',').map((s) => s.trim()).filter(Boolean),
+      };
+
+      if (isGuest) {
+        const updated = summaries.map((s) =>
+          s.id === summaryId ? { ...s, ...updateData } : s
+        );
+        localStorage.setItem('linkmind_summaries', JSON.stringify(updated));
+        setSummaries(updated);
+      } else {
+        await api.put(`/summaries/${summaryId}`, updateData);
+        await loadSummaries();
+      }
+
+      toast.success('Summary updated');
+      setEditingId(null);
+      setEditForm({});
+    } catch (error) {
+      console.error('Error updating summary:', error);
+      toast.error('Failed to update summary');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
