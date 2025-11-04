@@ -37,6 +37,7 @@ class Summary(BaseModel):
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: Optional[str] = None
+    title: str
     topic: str
     date_saved: str
     sources: List[str] = []
@@ -49,6 +50,12 @@ class Summary(BaseModel):
 class SummaryCreate(BaseModel):
     instagram_url: str
     user_id: Optional[str] = None
+
+class SummaryUpdate(BaseModel):
+    title: Optional[str] = None
+    topic: Optional[str] = None
+    purpose: Optional[str] = None
+    sources: Optional[List[str]] = None
 
 class InstagramDownloadRequest(BaseModel):
     url: str
