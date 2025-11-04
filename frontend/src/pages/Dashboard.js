@@ -1,0 +1,285 @@
+import { useState, useEffect } from 'react';
+import { Brain, LogOut, Link2, Loader2, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { api } from '../App';
+import { toast } from 'sonner';
+
+const Dashboard = ({ user, isGuest, onLogout }) => {
+  const [url, setUrl] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [summaries, setSummaries] = useState([]);
+  const [fetchingData, setFetchingData] = useState(true);
+
+  useEffect(() => {
+    loadSummaries();
+  }, [user, isGuest]);
+
+  const loadSummaries = async () => {
+    try {
+      setFetchingData(true);
+      if (isGuest) {
+        // Load from local storage
+        const stored = localStorage.getItem('linkmind_summaries');
+        if (stored) {
+          setSummaries(JSON.parse(stored));
+        }
+      } else if (user) {
+        // Load from API
+        const response = await api.get(`/summaries?user_id=${user.uid}`);
+        setSummaries(response.data);
+      }
+    } catch (error) {
+      console.error('Error loading summaries:', error);
+      toast.error('Failed to load summaries');
+    } finally {
+      setFetchingData(false);
+    }
+  };
+
+  const handleProcess = async () => {
+    if (!url.trim()) {
+      toast.error('Please enter an Instagram URL');
+      return;
+    }
+
+    if (!url.includes('instagram.com')) {
+      toast.error('Please enter a valid Instagram URL');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await api.post('/process', {
+        instagram_url: url,
+        user_id: user?.uid || null,
+      });
+
+      const newSummary = response.data;
+
+      if (isGuest) {
+        // Save to local storage
+        const updated = [newSummary, ...summaries];
+        localStorage.setItem('linkmind_summaries', JSON.stringify(updated));
+        setSummaries(updated);
+      } else {
+        // Reload from API
+        await loadSummaries();
+      }
+
+      setUrl('');
+      toast.success('Video processed successfully!');
+    } catch (error) {
+      console.error('Error processing video:', error);
+      toast.error(error.response?.data?.detail || 'Failed to process video');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (summaryId) => {
+    try {
+      if (isGuest) {
+        const updated = summaries.filter((s) => s.id !== summaryId);
+        localStorage.setItem('linkmind_summaries', JSON.stringify(updated));
+        setSummaries(updated);
+      } else {
+        await api.delete(`/summaries/${summaryId}`);
+        await loadSummaries();
+      }
+      toast.success('Summary deleted');
+    } catch (error) {
+      console.error('Error deleting summary:', error);
+      toast.error('Failed to delete summary');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-gray-900 rounded-lg">
+              <Brain className="w-5 h-5 text-white" />
+            </div>
+            <span
+              className="text-xl font-bold text-gray-900"
+              style={{ fontFamily: 'Manrope, sans-serif' }}
+            >
+              LinkMind
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            {user && (
+              <div className="flex items-center gap-2">
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName}
+                  className="w-8 h-8 rounded-full"
+                />
+                <span className="text-sm text-gray-700 hidden sm:block">
+                  {user.displayName}
+                </span>
+              </div>
+            )}
+            {isGuest && (
+              <span className="text-sm text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
+                Guest Mode
+              </span>
+            )}
+            <Button
+              data-testid="logout-btn"
+              onClick={onLogout}
+              variant="ghost"
+              size="sm"
+              className="gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Logout</span>
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="container mx-auto px-4 py-8 max-w-4xl">
+        {/* Input Section */}
+        <div className="mb-8">
+          <Card className="border-gray-200 shadow-sm">
+            <CardContent className="p-6">
+              <h2 className="text-lg font-semibold text-gray-900 mb-4">
+                Process Instagram Video
+              </h2>
+              <div className="flex gap-3">
+                <div className="flex-1 relative">
+                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <Input
+                    data-testid="url-input"
+                    type="text"
+                    placeholder="Paste Instagram link here..."
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleProcess()}
+                    disabled={loading}
+                    className="pl-10 py-6 rounded-xl border-gray-300 focus:ring-gray-900 focus:border-gray-900"
+                  />
+                </div>
+                <Button
+                  data-testid="process-btn"
+                  onClick={handleProcess}
+                  disabled={loading || !url.trim()}
+                  className="bg-gray-900 hover:bg-gray-800 text-white px-8 py-6 rounded-xl font-medium"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    'Process'
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Summaries Section */}
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">
+            Your Summaries
+          </h2>
+
+          {fetchingData ? (
+            <div className="text-center py-12 text-gray-500">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" />
+              Loading summaries...
+            </div>
+          ) : summaries.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">
+              <Brain className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+              <p>No summaries yet. Process your first video above!</p>
+            </div>
+          ) : (
+            <div className="space-y-4" data-testid="summaries-list">
+              {summaries.map((summary) => (
+                <Card
+                  key={summary.id}
+                  className="border-gray-200 hover:shadow-md transition-shadow"
+                  data-testid={`summary-card-${summary.id}`}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex gap-4">
+                      {summary.thumbnail && (
+                        <img
+                          src={summary.thumbnail}
+                          alt={summary.topic}
+                          className="w-24 h-24 rounded-lg object-cover flex-shrink-0"
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <h3 className="text-lg font-semibold text-gray-900">
+                            {summary.topic}
+                          </h3>
+                          <Button
+                            data-testid={`delete-btn-${summary.id}`}
+                            onClick={() => handleDelete(summary.id)}
+                            variant="ghost"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        <p className="text-sm text-gray-600 mb-3">
+                          {summary.purpose}
+                        </p>
+                        <div className="flex flex-wrap gap-2 mb-3">
+                          {summary.sources.map((source, idx) => (
+                            <span
+                              key={idx}
+                              className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded-full"
+                            >
+                              {source}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-4 text-xs text-gray-500">
+                          <span>Saved: {summary.date_saved}</span>
+                          <a
+                            href={summary.link_original}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-gray-900 hover:underline flex items-center gap-1"
+                          >
+                            <Link2 className="w-3 h-3" />
+                            View Original
+                          </a>
+                        </div>
+                        {summary.transcription && (
+                          <details className="mt-3">
+                            <summary className="text-sm text-gray-700 cursor-pointer hover:text-gray-900">
+                              View Transcription
+                            </summary>
+                            <p className="text-sm text-gray-600 mt-2 pl-4 border-l-2 border-gray-200">
+                              {summary.transcription}
+                            </p>
+                          </details>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default Dashboard;
