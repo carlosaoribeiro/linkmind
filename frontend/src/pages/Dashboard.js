@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Brain, LogOut, Link2, Loader2, Trash2 } from 'lucide-react';
+import { Brain, LogOut, Link2, Loader2, Trash2, Edit2, Save, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import { api } from '../App';
 import { toast } from 'sonner';
 
