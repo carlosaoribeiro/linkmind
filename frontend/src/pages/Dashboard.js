@@ -15,6 +15,10 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
   const [fetchingData, setFetchingData] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [processingMode, setProcessingMode] = useState('upload');
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     loadSummaries();
