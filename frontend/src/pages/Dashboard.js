@@ -262,59 +262,148 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
                       {summary.thumbnail && (
                         <img
                           src={summary.thumbnail}
-                          alt={summary.topic}
+                          alt={summary.title || summary.topic}
                           className="w-24 h-24 rounded-lg object-cover flex-shrink-0"
                         />
                       )}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <h3 className="text-lg font-semibold text-gray-900">
-                            {summary.topic}
-                          </h3>
-                          <Button
-                            data-testid={`delete-btn-${summary.id}`}
-                            onClick={() => handleDelete(summary.id)}
-                            variant="ghost"
-                            size="sm"
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                        <p className="text-sm text-gray-600 mb-3">
-                          {summary.purpose}
-                        </p>
-                        <div className="flex flex-wrap gap-2 mb-3">
-                          {summary.sources.map((source, idx) => (
-                            <span
-                              key={idx}
-                              className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded-full"
-                            >
-                              {source}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-4 text-xs text-gray-500">
-                          <span>Saved: {summary.date_saved}</span>
-                          <a
-                            href={summary.link_original}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-gray-900 hover:underline flex items-center gap-1"
-                          >
-                            <Link2 className="w-3 h-3" />
-                            View Original
-                          </a>
-                        </div>
-                        {summary.transcription && (
-                          <details className="mt-3">
-                            <summary className="text-sm text-gray-700 cursor-pointer hover:text-gray-900">
-                              View Transcription
-                            </summary>
-                            <p className="text-sm text-gray-600 mt-2 pl-4 border-l-2 border-gray-200">
-                              {summary.transcription}
+                        {editingId === summary.id ? (
+                          <div className="space-y-3">
+                            <div>
+                              <label className="text-xs text-gray-600 mb-1 block">
+                                Title
+                              </label>
+                              <Input
+                                value={editForm.title}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, title: e.target.value })
+                                }
+                                className="text-lg font-semibold"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-600 mb-1 block">
+                                Topic
+                              </label>
+                              <Input
+                                value={editForm.topic}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, topic: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-600 mb-1 block">
+                                Purpose
+                              </label>
+                              <Textarea
+                                value={editForm.purpose}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, purpose: e.target.value })
+                                }
+                                rows={2}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-600 mb-1 block">
+                                Sources (comma separated)
+                              </label>
+                              <Input
+                                value={editForm.sources}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, sources: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="flex gap-2">
+                              <Button
+                                onClick={() => saveEdit(summary.id)}
+                                size="sm"
+                                className="bg-gray-900 hover:bg-gray-800"
+                              >
+                                <Save className="w-4 h-4 mr-1" />
+                                Save
+                              </Button>
+                              <Button
+                                onClick={cancelEdit}
+                                size="sm"
+                                variant="outline"
+                              >
+                                <X className="w-4 h-4 mr-1" />
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex-1">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-1">
+                                  {summary.title || summary.topic}
+                                </h3>
+                                {summary.title && (
+                                  <p className="text-sm text-gray-500">
+                                    {summary.topic}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex gap-1">
+                                <Button
+                                  data-testid={`edit-btn-${summary.id}`}
+                                  onClick={() => startEdit(summary)}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  data-testid={`delete-btn-${summary.id}`}
+                                  onClick={() => handleDelete(summary.id)}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+                            <p className="text-sm text-gray-600 mb-3">
+                              {summary.purpose}
                             </p>
-                          </details>
+                            <div className="flex flex-wrap gap-2 mb-3">
+                              {summary.sources.map((source, idx) => (
+                                <span
+                                  key={idx}
+                                  className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded-full"
+                                >
+                                  {source}
+                                </span>
+                              ))}
+                            </div>
+                            <div className="flex items-center gap-4 text-xs text-gray-500">
+                              <span>Saved: {summary.date_saved}</span>
+                              <a
+                                href={summary.link_original}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-gray-900 hover:underline flex items-center gap-1"
+                              >
+                                <Link2 className="w-3 h-3" />
+                                View Original
+                              </a>
+                            </div>
+                            {summary.transcription && (
+                              <details className="mt-3">
+                                <summary className="text-sm text-gray-700 cursor-pointer hover:text-gray-900">
+                                  View Transcription
+                                </summary>
+                                <p className="text-sm text-gray-600 mt-2 pl-4 border-l-2 border-gray-200">
+                                  {summary.transcription}
+                                </p>
+                              </details>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
