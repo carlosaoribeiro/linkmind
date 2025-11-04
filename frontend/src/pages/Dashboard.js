@@ -12,6 +12,8 @@ const Dashboard = ({ user, isGuest, onLogout }) => {
   const [loading, setLoading] = useState(false);
   const [summaries, setSummaries] = useState([]);
   const [fetchingData, setFetchingData] = useState(true);
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({});
 
   useEffect(() => {
     loadSummaries();
